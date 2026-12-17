@@ -6,10 +6,11 @@ onnxruntime; sys_platform != "win32"
 # letra do karaokê: Whisper (o modelo "small" é baixado na 1ª vez que cria um karaokê).
 # O faster-whisper em si entra com --no-deps (ele pede o onnxruntime comum, que no Windows apagaria o DirectML):
 #   python -m pip install --no-deps faster-whisper==1.2.1
-ctranslate2>=4.5
-tokenizers
-av
-huggingface_hub
+# versões fixas: as testadas com o faster-whisper 1.2.1 (o tokenizers 1.0 tirou o token_to_id e quebrou)
+ctranslate2==4.8.3
+tokenizers==0.23.3
+av==18.1.0
+huggingface_hub==2.2.0
 tqdm
 # só pra desenvolver: o app usa o yt-dlp que ele mesmo baixa e atualiza
 yt-dlp
