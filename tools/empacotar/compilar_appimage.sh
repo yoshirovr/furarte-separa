@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Gera dist/FurArteSepara-x86_64.AppImage (rodar da raiz do projeto, num Ubuntu 22.04+)
-# Precisa: sudo apt install python3-venv libxcb-cursor0 file
+# Precisa: sudo apt install python3-venv libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libxcb-render0 file
+# (as libxcb-* entram no pacote: o plugin xcb do Qt precisa delas e nem todo Linux tem)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 python3 -m pip install -r requirements.txt pyinstaller
