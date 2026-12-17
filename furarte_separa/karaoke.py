@@ -67,7 +67,7 @@ def montar(titulo: str, artista: str, origem: str, audios: dict, duracao: float,
     ouvidas = [p for fr in frases for p in fr]
 
     p = Projeto(titulo=titulo, artista=artista, origem=origem, idioma=idioma, duracao=duracao,
-                audios={k: str(v) for k, v in audios.items()})
+                audios={k: str(Path(v).resolve()) for k, v in audios.items()})
     if linhas_txt:
         n_reouvir = [0]
 

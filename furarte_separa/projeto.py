@@ -109,9 +109,9 @@ class Projeto:
         if not p:
             return None
         p = Path(p)
-        if not p.is_absolute() and self.arquivo:
+        if not p.is_absolute() and self.arquivo and (self.arquivo.parent / p).is_file():
             p = self.arquivo.parent / p
-        return p if p.is_file() else None
+        return p.resolve() if p.is_file() else None
 
     # ---------------------------------------------------------------- arquivo
     def para_dict(self) -> dict:
