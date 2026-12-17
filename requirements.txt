@@ -1,0 +1,7 @@
+PySide6>=6.8
+# separação com IA (MDX-Net)
+numpy
+onnxruntime-directml; sys_platform == "win32"   # Windows: também usa a placa de vídeo (DirectML)
+onnxruntime; sys_platform != "win32"
+# só pra desenvolver: o app usa o yt-dlp que ele mesmo baixa e atualiza
+yt-dlp

@@ -1,0 +1,67 @@
+# Ao publicar uma tag v*, gera o .exe (Windows) e o AppImage (Linux), testa os dois e cria a release.
+# O app confere as releases pra se atualizar sozinho.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m compileall -q furarte_separa rodar.py
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - run: python -m PyInstaller --noconfirm --clean tools/empacotar/FurArteSepara.spec
+      - name: Testar o .exe (DirectML presente + separa um áudio de teste)
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/FurArteSepara.exe -ArgumentList "--teste-gpu" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "DirectML não veio no .exe (código $($p.ExitCode))" }
+          python tools/audio_teste.py teste.wav 12
+          $env:FURARTE_SEPARA_DATA = "$PWD\dados"
+          $p = Start-Process dist/FurArteSepara.exe -ArgumentList "--teste-ia", "$PWD\teste.wav", "$PWD\saida" -Wait -PassThru
+          Get-Content dados\furarte.log -ErrorAction SilentlyContinue | Select-Object -Last 20
+          if ($p.ExitCode -ne 0) { throw "a separação não funcionou no .exe (código $($p.ExitCode))" }
+          Get-ChildItem -Recurse saida
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/FurArteSepara.exe }
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update && sudo apt-get install -y libxcb-cursor0 file
+      - run: bash tools/empacotar/compilar_appimage.sh
+      - name: Testar o AppImage (abre a janela e separa um áudio de teste)
+        run: |
+          sudo apt-get install -y xvfb libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 > /dev/null
+          python tools/audio_teste.py teste.wav 12
+          cd dist && ./FurArteSepara-x86_64.AppImage --appimage-extract > /dev/null
+          export FURARTE_SEPARA_DATA="$PWD/dados"
+          timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" ./squashfs-root/AppRun --teste-janela "$PWD/janela.png"
+          timeout 600 ./squashfs-root/AppRun --teste-ia "$PWD/../teste.wav" "$PWD/saida"
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/FurArteSepara-x86_64.AppImage }
+
+  release:
+    needs: [windows, linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: arquivos, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            arquivos/FurArteSepara.exe
+            arquivos/FurArteSepara-x86_64.AppImage
+          generate_release_notes: true

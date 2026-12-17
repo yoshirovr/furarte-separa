@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+dev_bin/
+build/
+dist/
+*.spec.bak
+.venv/
+*.AppImage
+squashfs-root/
+dev_modelos/
