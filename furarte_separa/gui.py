@@ -100,6 +100,11 @@ class LinhaTrabalho(QFrame):
                     b.setToolTip(t("tocar_dica"))
                     b.clicked.connect(lambda _=False, p=tr.arquivos[f]: self.janela.abrir(p))
                     self.botoes.addWidget(b)
+            b = QPushButton(t("criar_karaoke"))
+            b.setProperty("tipo", "verde")
+            b.setToolTip(t("criar_karaoke_dica"))
+            b.clicked.connect(lambda: self.janela.criar_karaoke(self.tid))
+            self.botoes.addWidget(b)
             self.botoes.addStretch(1)
         elif e in ("erro", "cancelado"):
             self.lb_etapa.setText(t("cancelado") if e == "cancelado" else "⚠ " + t("erro_item", e=tr.erro))
@@ -142,6 +147,7 @@ class JanelaPrincipal(QMainWindow):
         self._fila: list[int] = []
         self._rodando: int | None = None
         self._cancelar: set[int] = set()
+        self._karaoke_depois: set[int] = set()   # separando de novo com as 3 faixas pra abrir o karaokê
         self._novidade: atualizacao.Novidade | None = None
         self.s = _Sinais()
         self.s.prog.connect(self._prog)
@@ -312,6 +318,9 @@ class JanelaPrincipal(QMainWindow):
         self.lb_vazia.setAlignment(Qt.AlignCenter)
         self.lb_vazia.setWordWrap(True)
         h = QHBoxLayout()
+        b = QPushButton(t("abrir_projeto"))
+        b.clicked.connect(self._abrir_projeto)
+        h.addWidget(b)
         h.addStretch(1)
         self.b_limpar = QPushButton(t("limpar_prontos"))
         self.b_limpar.clicked.connect(self._limpar_prontos)
@@ -419,6 +428,10 @@ class JanelaPrincipal(QMainWindow):
         tr = trabalho.Trabalho(origem=origem, faixas=faixas, formato=self.cb_formato.currentData() or "mp3")
         if not tr.eh_link:
             tr.titulo = Path(origem).stem
+        self._enfileirar(tr)
+        return True
+
+    def _enfileirar(self, tr: trabalho.Trabalho) -> int:
         tid = next(self._ids)
         self.trabalhos[tid] = tr
         linha = LinhaTrabalho(self, tid, tr)
@@ -432,7 +445,7 @@ class JanelaPrincipal(QMainWindow):
         self._fila.append(tid)
         self._atualizar_vazia()
         self._proximo()
-        return True
+        return tid
 
     # ------------------------------------------------------------ fila
     def _proximo(self) -> None:
@@ -476,6 +489,11 @@ class JanelaPrincipal(QMainWindow):
         self._mostrar_ia()
         self._atualizar_vazia()
         self._proximo()
+        if tid in self._karaoke_depois:      # separou de novo com as 3 faixas pra fazer o karaokê
+            self._karaoke_depois.discard(tid)
+            tr = self.trabalhos.get(tid)
+            if tr is not None and tr.estado == "pronto":
+                QTimer.singleShot(0, lambda: self.criar_karaoke(tid))
 
     def _redesenhar(self, tid: int) -> None:
         par = self.linhas.get(tid)
@@ -524,6 +542,28 @@ class JanelaPrincipal(QMainWindow):
         self._fila.append(tid)
         self._redesenhar(tid)
         self._proximo()
+
+    # ------------------------------------------------------------ karaokê
+    def criar_karaoke(self, tid: int) -> None:
+        from . import editor
+        tr = self.trabalhos.get(tid)
+        if tr is None or tr.estado != "pronto":
+            return
+        faixas = {k: tr.arquivos[k] for k in ("lead", "backing", "instrumental") if k in tr.arquivos}
+        if len(faixas) < 3 and tr.pasta:
+            from . import karaoke
+            faixas = {**karaoke.projeto_de_faixas(tr.pasta), **faixas}
+        if len(faixas) < 3:
+            if QMessageBox.question(self, t("ck_titulo"), t("ck_precisa_3")) == QMessageBox.Yes:
+                novo = trabalho.Trabalho(origem=tr.origem, faixas=["lead", "backing", "instrumental"],
+                                         formato=tr.formato, titulo=tr.titulo)
+                self._karaoke_depois.add(self._enfileirar(novo))
+            return
+        editor.criar(self, tr.titulo or Path(tr.origem).stem, tr.origem, faixas, tr.pasta or faixas["lead"].parent)
+
+    def _abrir_projeto(self) -> None:
+        from . import editor
+        editor.abrir_arquivo(self)
 
     def _limpar_prontos(self) -> None:
         for tid, tr in list(self.trabalhos.items()):

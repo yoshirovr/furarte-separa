@@ -91,6 +91,47 @@ def baixar_audio(url: str, pasta: Path, progresso: Callable[[float], None],
     return feitos[0]
 
 
+def baixar_video(url: str, pasta: Path, progresso: Callable[[float], None],
+                 cancelado: Callable[[], bool] = lambda: False) -> Path:
+    """Baixa o vídeo (até 1080p, sem áudio) pra usar de fundo do karaokê."""
+    pasta.mkdir(parents=True, exist_ok=True)
+    nome = f"fundo_{int(time.time() * 1000)}"
+    args = ["-f", "bv*[height<=1080][ext=mp4]/bv*[height<=1080]/b[height<=1080]/b", "--newline", "--progress",
+            "--quiet", "--progress-template", "download:PCT %(progress._percent_str)s",
+            "--no-part", "--no-mtime", "-o", str(pasta / f"{nome}.%(ext)s")]
+    ff = caminhos.achar_ffmpeg()
+    if ff:
+        args += ["--ffmpeg-location", str(ff.parent)]
+    proc = subprocess.Popen(comando_base() + args + [url.strip()], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            creationflags=_SEM_JANELA)
+    assert proc.stdout is not None
+    for linha in iter(proc.stdout.readline, b""):
+        if cancelado():
+            proc.kill()
+            proc.wait()
+            for p in pasta.glob(nome + ".*"):
+                p.unlink(missing_ok=True)
+            raise Cancelado()
+        s = linha.decode("utf-8", "replace").strip()
+        if s.startswith("PCT"):
+            try:
+                progresso(min(0.99, float(s[3:].strip().rstrip("%")) / 100))
+            except ValueError:
+                pass
+    proc.wait()
+    feitos = [p for p in pasta.glob(nome + ".*") if p.is_file() and p.stat().st_size > 0]
+    if proc.returncode != 0 or not feitos:
+        raise RuntimeError(_erro(proc.stderr.read() if proc.stderr else b""))
+    final = feitos[0].with_name("Vídeo original" + feitos[0].suffix)
+    try:
+        final.unlink(missing_ok=True)
+        feitos[0].rename(final)
+    except OSError:
+        final = feitos[0]
+    progresso(1.0)
+    return final
+
+
 def atualizar_ytdlp() -> str | None:
     """Roda `yt-dlp -U` no binário próprio, no máximo 1x por dia (o YouTube muda toda semana)."""
     exe = caminhos.achar_ytdlp()

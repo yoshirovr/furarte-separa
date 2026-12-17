@@ -38,7 +38,9 @@ jobs:
           export FURARTE_SEPARA_DATA="$PWD/dados"
           I=squashfs-root/usr/furarte-separa/_internal
           echo "== bibliotecas faltando =="
-          for f in $I/PySide6/Qt/plugins/platforms/libqxcb.so $(ls $I/onnxruntime/capi/*.so 2>/dev/null); do
+          for f in $I/PySide6/Qt/plugins/platforms/libqxcb.so $(ls $I/onnxruntime/capi/*.so 2>/dev/null) \
+                   $(ls $I/PySide6/Qt/lib/libQt6Multimedia.so.6 $I/PySide6/Qt/plugins/multimedia/*.so 2>/dev/null) \
+                   $(ls $I/ctranslate2/*.so* $I/ctranslate2.libs/*.so* 2>/dev/null); do
             env LD_LIBRARY_PATH=$I:$I/bin /usr/bin/ldd "$f" 2>&1 | grep "not found" | tee -a faltando.txt
           done
           [ -s faltando.txt ] && echo "BIBLIOTECA FALTANDO" >> faltando.txt
@@ -49,24 +51,29 @@ jobs:
           timeout 900 ./squashfs-root/AppRun --teste-ia "$PWD/teste.wav" "$PWD/saida" > ia.txt 2>&1
           echo "IA SAIU COM $?" | tee -a saida.txt
           tail -n 15 ia.txt
+          echo "== karaokê (whisper + editor + vídeo) =="
+          FX="$(dirname "$(find saida -name '*Instrumental*' | head -n 1)")"
+          timeout 1200 xvfb-run -a -s "-screen 0 1280x800x24" ./squashfs-root/AppRun --teste-karaoke "$FX" "$PWD/karaoke.png" > kara.txt 2>&1
+          echo "KARAOKE SAIU COM $?" | tee -a saida.txt
+          tail -n 15 kara.txt
           echo "== furarte.log =="; cat dados/*.log 2>/dev/null | tail -n 40
           SH
       - name: Rodar (ubuntu, sem root como num PC normal)
         if: matrix.sistema == 'ubuntu'
-        run: sudo apt-get update -q > /dev/null && sudo apt-get install -y xvfb libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 > /dev/null && bash teste.sh
+        run: sudo apt-get update -q > /dev/null && sudo apt-get install -y xvfb libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libpulse0 > /dev/null && bash teste.sh
       - name: Rodar (fedora)
         if: matrix.sistema == 'fedora'
         run: |
-          docker run --rm -v "$PWD:/w" -w /w fedora:latest bash -c "dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth which mesa-dri-drivers mesa-libEGL mesa-libGL libX11-xcb libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util-cursor fontconfig dejavu-sans-fonts glib2 dbus-libs > /dev/null && bash teste.sh"
+          docker run --rm -v "$PWD:/w" -w /w fedora:latest bash -c "dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth which mesa-dri-drivers mesa-libEGL mesa-libGL libX11-xcb libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util-cursor fontconfig dejavu-sans-fonts glib2 dbus-libs pulseaudio-libs > /dev/null && bash teste.sh"
       - name: Rodar (arch)
         if: matrix.sistema == 'arch'
         run: |
-          docker run --rm -v "$PWD:/w" -w /w archlinux:latest bash -c "pacman -Syu --noconfirm -q xorg-server-xvfb xorg-xauth which mesa libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util-cursor fontconfig ttf-dejavu glib2 > /dev/null && bash teste.sh"
+          docker run --rm -v "$PWD:/w" -w /w archlinux:latest bash -c "pacman -Syu --noconfirm -q xorg-server-xvfb xorg-xauth which mesa libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util-cursor fontconfig ttf-dejavu glib2 libpulse > /dev/null && bash teste.sh"
       - name: Resultado
-        run: grep -q "JANELA SAIU COM 0" saida.txt && grep -q "IA SAIU COM 0" saida.txt && ! grep -q "BIBLIOTECA FALTANDO" faltando.txt 2>/dev/null
+        run: grep -q "JANELA SAIU COM 0" saida.txt && grep -q "IA SAIU COM 0" saida.txt && grep -q "KARAOKE SAIU COM 0" saida.txt && ! grep -q "BIBLIOTECA FALTANDO" faltando.txt 2>/dev/null
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "resultado-${{ matrix.sistema }}", path: "janela.png\nsaida.txt\nia.txt" }
+        with: { name: "resultado-${{ matrix.sistema }}", path: "janela.png\nkaraoke.png\nsaida.txt\nia.txt\nkara.txt" }
 
   fonte-gui:
     runs-on: ubuntu-24.04
@@ -75,7 +82,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: sudo apt-get update -q > /dev/null && sudo apt-get install -y xvfb libegl1 libgl1 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-cursor0 libxcb-image0 libxcb-render-util0 libxcb-shape0 > /dev/null
-      - run: python -m pip install -q -r requirements.txt
+      - run: python -m pip install -q -r requirements.txt && python -m pip install -q --no-deps faster-whisper==1.2.1
       - run: python tools/audio_teste.py teste.wav 12
       - name: Janela de verdade
         run: |
@@ -91,7 +98,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: python -m pip install -r requirements.txt pyinstaller
+      - run: python -m pip install -r requirements.txt pyinstaller && python -m pip install --no-deps faster-whisper==1.2.1
       - run: python -m PyInstaller --noconfirm --clean tools/empacotar/FurArteSepara.spec
       - name: Testar o .exe
         shell: pwsh
@@ -106,6 +113,11 @@ jobs:
           Get-Content dados\furarte.log -ErrorAction SilentlyContinue | Select-Object -Last 20
           if ($p.ExitCode -ne 0) { throw "a separação não funcionou no .exe (código $($p.ExitCode))" }
           Get-ChildItem -Recurse saida
+          $fx = (Get-ChildItem -Recurse saida -Filter "*Instrumental*" | Select-Object -First 1).DirectoryName
+          $p = Start-Process dist/FurArteSepara.exe -ArgumentList "--teste-karaoke", "`"$fx`"", "$PWD\karaoke.png" -Wait -PassThru
+          Get-Content dados\furarte.log -ErrorAction SilentlyContinue | Select-Object -Last 25
+          if ($p.ExitCode -ne 0) { throw "o karaokê não funcionou no .exe (código $($p.ExitCode))" }
+          Get-ChildItem $fx
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: resultado-windows, path: "janela.png\ndist/FurArteSepara.exe" }
+        with: { name: resultado-windows, path: "janela.png\nkaraoke.png\ndist/FurArteSepara.exe" }

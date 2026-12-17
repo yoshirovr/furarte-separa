@@ -3,6 +3,8 @@
 python rodar.py --teste-ia <musica> <pasta>   separa sem abrir a janela (código 0 = gravou as 3 faixas)
 python rodar.py --teste-janela <foto.png>     abre a janela e tira uma foto dela (código 0 = abriu)
 python rodar.py --teste-gpu                   a IA tem como usar a placa de vídeo? (código 0 = sim)
+python rodar.py --teste-karaoke <pasta_das_faixas> <foto.png>
+                                              Whisper + editor + 6 s de vídeo (código 0 = gerou o MP4)
 """
 import os
 import sys
@@ -62,7 +64,55 @@ def _teste_janela(foto: str) -> int:
     return res["cod"]
 
 
+def _teste_karaoke(pasta: str, foto: str) -> int:
+    import time
+    from pathlib import Path
+    from furarte_separa import app as _app
+    from furarte_separa import config, dependencias
+    _app._log()
+    config.set("verificar_updates", False)
+    dependencias.garantir_ffmpeg(lambda e, f: None)
+    from PySide6.QtWidgets import QApplication
+    from furarte_separa import editor, estilo, ia, karaoke, render
+    qa = QApplication(sys.argv)
+    qa.setStyleSheet(estilo.folha())
+    render.carregar_fontes()
+    faixas = karaoke.projeto_de_faixas(Path(pasta))
+    print("teste-karaoke: faixas", sorted(faixas), flush=True)
+    if len(faixas) < 3:
+        return 2
+    dur = ia.ler_audio(faixas["instrumental"]).shape[1] / ia.TAXA
+    t0 = time.time()
+    p = karaoke.montar("Teste", "FurArte", str(faixas["lead"]), {k: str(v) for k, v in faixas.items()}, dur,
+                       "Um teste de karaokê\nCada sílaba pintando (devagar)\nE a última linha",
+                       lambda e, f: None)
+    print(f"teste-karaoke: whisper ok em {time.time() - t0:.0f} s, {len(p.linhas)} linhas", flush=True)
+    p.salvar(Path(pasta) / "Teste - Karaokê.karaoke.json")
+    ed = editor.Editor(p)
+    ed.resize(1280, 800)
+    ed.show()
+    fim = time.time() + 30
+    while ed.toc.n == 0 and time.time() < fim:
+        qa.processEvents()
+        time.sleep(0.02)
+    print("teste-karaoke: áudio no editor", round(ed.toc.duracao, 1), "s", flush=True)
+    ed.ir(min(3.0, dur / 2))
+    qa.processEvents()
+    ed.grab().save(foto)
+    print("teste-karaoke: som", "ok" if ed.toc.tocar() else f"não tocou ({ed.toc.erro})", flush=True)
+    ed.toc.pausar()
+    p.saida["altura"] = 720
+    t0 = time.time()
+    mp4 = render.exportar(p, Path(pasta) / "Teste - Karaokê.mp4", ate=6.0)
+    print(f"teste-karaoke: vídeo {mp4.stat().st_size // 1024} KB em {time.time() - t0:.0f} s "
+          f"({' '.join(render.escolher_encoder()[:2])})", flush=True)
+    ed.close()
+    return 0 if mp4.is_file() and mp4.stat().st_size > 10_000 and ed.toc.duracao > 1 else 1
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "--teste-karaoke":
+        sys.exit(_teste_karaoke(sys.argv[2], sys.argv[3]))
     if sys.argv[1:] == ["--teste-gpu"]:
         from furarte_separa import ia
         sys.exit(0 if ia.gpu_disponivel() else 1)

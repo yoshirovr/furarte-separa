@@ -3,5 +3,13 @@ PySide6>=6.8
 numpy
 onnxruntime-directml; sys_platform == "win32"   # Windows: também usa a placa de vídeo (DirectML)
 onnxruntime; sys_platform != "win32"
+# letra do karaokê: Whisper (o modelo "small" é baixado na 1ª vez que cria um karaokê).
+# O faster-whisper em si entra com --no-deps (ele pede o onnxruntime comum, que no Windows apagaria o DirectML):
+#   python -m pip install --no-deps faster-whisper==1.2.1
+ctranslate2>=4.5
+tokenizers
+av
+huggingface_hub
+tqdm
 # só pra desenvolver: o app usa o yt-dlp que ele mesmo baixa e atualiza
 yt-dlp

@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 python3 -m pip install -r requirements.txt pyinstaller
+python3 -m pip install --no-deps faster-whisper==1.2.1
 python3 -m PyInstaller --noconfirm --clean tools/empacotar/FurArteSepara.spec
 
 APPDIR=build/AppDir
@@ -19,7 +20,7 @@ cp -a dist/furarte-separa "$APPDIR/usr/furarte-separa"
 # do Ubuntu misturada com a libxkbcommon-x11/GTK do sistema.)
 INT="$APPDIR/usr/furarte-separa/_internal"
 for lib in libstdc++.so.6 libgcc_s.so.1 libgbm.so.1 libdrm.so.2 libGL.so.1 libEGL.so.1 libGLX.so.0 \
-           libGLdispatch.so.0 libOpenGL.so.0 libglapi.so.0 libasound.so.2 libfontconfig.so.1 libfreetype.so.6 \
+           libGLdispatch.so.0 libOpenGL.so.0 libglapi.so.0 libasound.so.2 libpulse.so.0 libpulse-simple.so.0 libfontconfig.so.1 libfreetype.so.6 \
            libexpat.so.1 libX11.so.6 libX11-xcb.so.1 libxcb.so.1 libz.so.1 \
            libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0 libgmodule-2.0.so.0 libgthread-2.0.so.0 \
            libgtk-3.so.0 libgdk-3.so.0 libatk-1.0.so.0 libatk-bridge-2.0.so.0 libatspi.so.0 libreadline.so.8 \
@@ -27,6 +28,7 @@ for lib in libstdc++.so.6 libgcc_s.so.1 libgbm.so.1 libdrm.so.2 libGL.so.1 libEG
            libxkbcommon.so.0 libxkbcommon-x11.so.0; do
   rm -f "$INT/$lib" "$INT/bin/$lib"
 done
+rm -f "$INT"/libpulsecommon-*.so "$INT"/bin/libpulsecommon-*.so   # som: a libpulse do sistema (fala com o PulseAudio/PipeWire de lá)
 # tema GTK do Qt: o app tem o visual próprio e esse plugin puxava o GTK inteiro
 rm -f "$INT/PySide6/Qt/plugins/platformthemes/libqgtk3.so"
 cp furarte_separa/recursos/icone.png "$APPDIR/furarte-separa.png"
