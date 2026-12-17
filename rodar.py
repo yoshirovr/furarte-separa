@@ -4,7 +4,21 @@ python rodar.py --teste-ia <musica> <pasta>   separa sem abrir a janela (código
 python rodar.py --teste-janela <foto.png>     abre a janela e tira uma foto dela (código 0 = abriu)
 python rodar.py --teste-gpu                   a IA tem como usar a placa de vídeo? (código 0 = sim)
 """
+import os
 import sys
+
+# O Python do AppImage veio do Ubuntu e procura os certificados de HTTPS em /usr/lib/ssl, que o Fedora,
+# o Arch e outros não têm (aí o download dos modelos falhava com CERTIFICATE_VERIFY_FAILED).
+# Aponta pro arquivo de certificados do próprio sistema.
+if sys.platform.startswith("linux") and not os.environ.get("SSL_CERT_FILE"):
+    for _ca in ("/etc/ssl/certs/ca-certificates.crt",   # Debian, Ubuntu, Arch, Gentoo
+                "/etc/pki/tls/certs/ca-bundle.crt",     # Fedora, RHEL
+                "/etc/ssl/ca-bundle.pem",               # openSUSE
+                "/etc/pki/tls/cacert.pem",
+                "/etc/ssl/cert.pem"):                   # Alpine, Void
+        if os.path.isfile(_ca):
+            os.environ["SSL_CERT_FILE"] = _ca
+            break
 
 
 def _teste_ia(musica: str, pasta: str) -> int:
