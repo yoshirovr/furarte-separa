@@ -53,7 +53,7 @@ jobs:
             env LD_LIBRARY_PATH=$I/bin:$I sh -c "$c" > antes.txt 2>&1; echo "antes: $c -> $? $(tail -n 1 antes.txt)"
           done
           echo "== janela =="
-          timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" ./squashfs-root/AppRun --teste-janela "$PWD/janela.png" > saida.txt 2>&1
+          timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" ./squashfs-root/AppRun --teste-janela "$PWD/janela.png" > janela.txt 2>&1
           echo "JANELA SAIU COM $?" | tee -a saida.txt
           echo "== separar =="
           timeout 900 ./squashfs-root/AppRun --teste-ia "$PWD/teste.wav" "$PWD/saida" > ia.txt 2>&1
