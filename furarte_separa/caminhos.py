@@ -91,6 +91,10 @@ def _procurar(nome: str, *subpastas: str) -> Path | None:
     for c in candidatos:
         if c.is_file():
             return c
+    if getattr(sys, "frozen", False) and not WINDOWS:
+        # AppImage: só os programas que o app baixa (os testados). O ffmpeg/yt-dlp da distro podem ser velhos
+        # ou montados de outro jeito; sem eles o app baixa os seus na primeira vez.
+        return None
     achado = shutil.which(nome)
     return Path(achado) if achado else None
 

@@ -44,6 +44,9 @@ DESK
 cat > "$APPDIR/AppRun" <<'RUN'
 #!/bin/sh
 AQUI="$(dirname "$(readlink -f "$0")")"
+# o app devolve o valor original logo ao abrir, pros programas do sistema (ffmpeg, python, xdg-open...)
+# não carregarem as nossas cópias de libssl/libav*
+if [ "${LD_LIBRARY_PATH+x}" ]; then export FURARTE_LD_ORIGINAL="$LD_LIBRARY_PATH"; else export FURARTE_LD_ORIGINAL="-"; fi
 export LD_LIBRARY_PATH="$AQUI/usr/furarte-separa/_internal/bin:$AQUI/usr/furarte-separa/_internal:${LD_LIBRARY_PATH:-}"
 exec "$AQUI/usr/furarte-separa/furarte-separa" "$@"
 RUN

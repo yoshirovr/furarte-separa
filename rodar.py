@@ -3,11 +3,24 @@
 python rodar.py --teste-ia <musica> <pasta>   separa sem abrir a janela (código 0 = gravou as 3 faixas)
 python rodar.py --teste-janela <foto.png>     abre a janela e tira uma foto dela (código 0 = abriu)
 python rodar.py --teste-gpu                   a IA tem como usar a placa de vídeo? (código 0 = sim)
+python rodar.py --teste-host                  os programas do sistema (ffmpeg, python3, yt-dlp) rodam quando o app chama?
 python rodar.py --teste-karaoke <pasta_das_faixas> <foto.png>
                                               Whisper + editor + 6 s de vídeo (código 0 = gerou o MP4)
 """
 import os
 import sys
+from pathlib import Path
+
+# O AppRun põe as bibliotecas do pacote no LD_LIBRARY_PATH. O carregador do Linux só lê essa variável quando
+# o processo começa, então dá pra devolver o valor original agora: assim o ffmpeg, o yt-dlp, o xdg-open e
+# qualquer outro programa do sistema que o app abrir não pegam as nossas libssl/libav* (de outra versão) e
+# não quebram ("sem OpenSSL", "biblioteca do ffmpeg não encontrada").
+if sys.platform.startswith("linux") and "FURARTE_LD_ORIGINAL" in os.environ:
+    _ld = os.environ.pop("FURARTE_LD_ORIGINAL")
+    if _ld == "-":
+        os.environ.pop("LD_LIBRARY_PATH", None)
+    else:
+        os.environ["LD_LIBRARY_PATH"] = _ld
 
 # O Python do AppImage veio do Ubuntu e procura os certificados de HTTPS em /usr/lib/ssl, que o Fedora,
 # o Arch e outros não têm (aí o download dos modelos falhava com CERTIFICATE_VERIFY_FAILED).
@@ -64,6 +77,31 @@ def _teste_janela(foto: str) -> int:
     return res["cod"]
 
 
+def _teste_host() -> int:
+    """No AppImage: um programa do sistema aberto pelo app não pode pegar as bibliotecas do pacote."""
+    import shutil
+    import subprocess
+    from furarte_separa import caminhos
+    print("teste-host: LD_LIBRARY_PATH =", repr(os.environ.get("LD_LIBRARY_PATH")), flush=True)
+    cod, rodou = 0, 0
+    for cmd in (["ffmpeg", "-hide_banner", "-version"],
+                ["python3", "-c", "import ssl, hashlib, urllib.request; print(ssl.OPENSSL_VERSION)"],
+                ["yt-dlp", "--version"]):
+        if not shutil.which(cmd[0]):
+            print("teste-host:", cmd[0], "não instalado", flush=True)
+            continue
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        rodou += 1
+        txt = (r.stdout + r.stderr).strip().splitlines()
+        print(f"teste-host: {cmd[0]} -> {r.returncode} {txt[0] if r.returncode == 0 and txt else txt[-3:]}", flush=True)
+        cod |= r.returncode != 0
+    ff = caminhos.achar_ffmpeg()
+    print("teste-host: ffmpeg do app =", ff, flush=True)
+    if ff and shutil.which("ffmpeg") and Path(shutil.which("ffmpeg")) == ff:
+        cod = 1
+    return 3 if rodou == 0 else int(cod)
+
+
 def _teste_karaoke(pasta: str, foto: str) -> int:
     import time
     from pathlib import Path
@@ -111,6 +149,8 @@ def _teste_karaoke(pasta: str, foto: str) -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--teste-host"]:
+        sys.exit(_teste_host())
     if len(sys.argv) == 4 and sys.argv[1] == "--teste-karaoke":
         sys.exit(_teste_karaoke(sys.argv[2], sys.argv[3]))
     if sys.argv[1:] == ["--teste-gpu"]:

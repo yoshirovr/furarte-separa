@@ -44,6 +44,14 @@ jobs:
             env LD_LIBRARY_PATH=$I:$I/bin /usr/bin/ldd "$f" 2>&1 | grep "not found" | tee -a faltando.txt
           done
           [ -s faltando.txt ] && echo "BIBLIOTECA FALTANDO" >> faltando.txt
+          echo "== programas do sistema chamados pelo app (ffmpeg/python3/yt-dlp da distro) =="
+          ./squashfs-root/AppRun --teste-host > host.txt 2>&1
+          echo "HOST SAIU COM $?" | tee -a saida.txt
+          cat host.txt
+          echo "== (informativo) como era antes: programas do sistema com as bibliotecas do pacote =="
+          for c in "ffmpeg -hide_banner -version" "python3 -c import\ ssl" "yt-dlp --version"; do
+            env LD_LIBRARY_PATH=$I/bin:$I sh -c "$c" > antes.txt 2>&1; echo "antes: $c -> $? $(tail -n 1 antes.txt)"
+          done
           echo "== janela =="
           timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" ./squashfs-root/AppRun --teste-janela "$PWD/janela.png" > saida.txt 2>&1
           echo "JANELA SAIU COM $?" | tee -a saida.txt
@@ -60,20 +68,20 @@ jobs:
           SH
       - name: Rodar (ubuntu, sem root como num PC normal)
         if: matrix.sistema == 'ubuntu'
-        run: sudo apt-get update -q > /dev/null && sudo apt-get install -y xvfb libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libpulse0 > /dev/null && bash teste.sh
+        run: sudo apt-get update -q > /dev/null && sudo apt-get install -y xvfb libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libpulse0 ffmpeg python3 yt-dlp > /dev/null && bash teste.sh
       - name: Rodar (fedora)
         if: matrix.sistema == 'fedora'
         run: |
-          docker run --rm -v "$PWD:/w" -w /w fedora:latest bash -c "dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth which mesa-dri-drivers mesa-libEGL mesa-libGL libX11-xcb libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util-cursor fontconfig dejavu-sans-fonts glib2 dbus-libs pulseaudio-libs > /dev/null && bash teste.sh"
+          docker run --rm -v "$PWD:/w" -w /w fedora:latest bash -c "dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth which mesa-dri-drivers mesa-libEGL mesa-libGL libX11-xcb libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util-cursor fontconfig dejavu-sans-fonts glib2 dbus-libs pulseaudio-libs ffmpeg-free python3 yt-dlp > /dev/null && bash teste.sh"
       - name: Rodar (arch)
         if: matrix.sistema == 'arch'
         run: |
-          docker run --rm -v "$PWD:/w" -w /w archlinux:latest bash -c "pacman -Syu --noconfirm -q xorg-server-xvfb xorg-xauth which mesa libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util-cursor fontconfig ttf-dejavu glib2 libpulse > /dev/null && bash teste.sh"
+          docker run --rm -v "$PWD:/w" -w /w archlinux:latest bash -c "pacman -Syu --noconfirm -q xorg-server-xvfb xorg-xauth which mesa libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util-cursor fontconfig ttf-dejavu glib2 libpulse ffmpeg python yt-dlp > /dev/null && bash teste.sh"
       - name: Resultado
-        run: grep -q "JANELA SAIU COM 0" saida.txt && grep -q "IA SAIU COM 0" saida.txt && grep -q "KARAOKE SAIU COM 0" saida.txt && ! grep -q "BIBLIOTECA FALTANDO" faltando.txt 2>/dev/null
+        run: grep -q "HOST SAIU COM 0" saida.txt && grep -q "JANELA SAIU COM 0" saida.txt && grep -q "IA SAIU COM 0" saida.txt && grep -q "KARAOKE SAIU COM 0" saida.txt && ! grep -q "BIBLIOTECA FALTANDO" faltando.txt 2>/dev/null
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "resultado-${{ matrix.sistema }}", path: "janela.png\nkaraoke.png\nsaida.txt\nia.txt\nkara.txt" }
+        with: { name: "resultado-${{ matrix.sistema }}", path: "janela.png\nkaraoke.png\nsaida.txt\nhost.txt\nia.txt\nkara.txt" }
 
   fonte-gui:
     runs-on: ubuntu-24.04
